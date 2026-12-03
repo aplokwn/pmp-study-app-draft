@@ -4,150 +4,144 @@ class StudyApp {
     constructor() {
         this.concepts = [];
         this.weakPoints = new Set();
+        this.activeDeck = [];
         this.currentIndex = 0;
-        this.stats = {
-            correct: 0,
-            skipped: 0,
-            total: 0
-        };
+        this.stats = { correct: 0, skipped: 0, total: 0 };
         this.currentMode = 'matcher';
         this.answered = false;
-        this.selectedOption = null;
         this.practiceMode = 'all'; // 'all' or 'weak-points'
 
         this.init();
     }
 
     async init() {
+        this.loadWeakPoints();
         await this.loadConcepts();
         this.setupEventListeners();
-        this.loadWeakPoints();
-        this.startMatcher();
+        this.startMatcher('all');
     }
 
     async loadConcepts() {
         try {
-            // Parse markdown and extract concepts
-            const response = await fetch('data/pmp-notes.md');
+            // Fixed path to match data/note.md
+            const response = await fetch('data/note.md');
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const markdown = await response.text();
             this.concepts = this.parseMarkdown(markdown);
             console.log(`Loaded ${this.concepts.length} concepts`);
         } catch (error) {
-            console.error('Error loading concepts:', error);
+            console.error('Error loading data/note.md (Note: Use Live Server or GitHub Pages, not file://):', error);
             this.concepts = this.getDefaultConcepts();
         }
     }
 
+    cleanText(text) {
+        return text
+            .replace(/\*\*/g, '')
+            .replace(/\*/g, '')
+            .replace(/`/g, '')
+            .replace(/\$([^$]+)\$/g, '$1') // Clean inline LaTeX markers
+            .replace(/\\text\{([^}]+)\}/g, '$1')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .trim();
+    }
+
     parseMarkdown(markdown) {
         const concepts = [];
+        const seenTerms = new Set();
         const lines = markdown.split('\n');
-        
+
+        const addConcept = (rawTerm, rawDef) => {
+            const term = this.cleanText(rawTerm).replace(/:$/, '').trim();
+            const definition = this.cleanText(rawDef);
+
+            // Filter out non-definitions, headers, or ultra-short values
+            const ignoreTerms = ['what should you do?', 'what should you do first / do next?', 'what should have been done?', 'what should you not do?', 'remember'];
+            if (
+                term && definition &&
+                term.length > 1 && term.length < 75 &&
+                definition.length > 12 &&
+                !ignoreTerms.includes(term.toLowerCase()) &&
+                !seenTerms.has(term.toLowerCase())
+            ) {
+                seenTerms.add(term.toLowerCase());
+                concepts.push({
+                    id: concepts.length,
+                    term: term,
+                    definition: definition
+                });
+            }
+        };
+
         for (let i = 0; i < lines.length; i++) {
             const line = lines[i].trim();
-            
-            // Look for definition patterns: "**Term:** Definition" or "* **Term:** Definition"
-            const boldPattern = /\*\*([^*]+)\*\*:\s*(.+)/;
-            const match = line.match(boldPattern);
-            
-            if (match) {
-                const term = match[1].trim();
-                let definition = match[2].trim();
-                
-                // Clean up markdown formatting
-                definition = definition
-                    .replace(/\*\*/g, '')
-                    .replace(/\*/g, '')
-                    .replace(/`/g, '')
-                    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-                    .trim();
-                
-                if (term && definition && definition.length > 10) {
-                    concepts.push({
-                        id: concepts.length,
-                        term: term,
-                        definition: definition
-                    });
-                }
+
+            // 1. Match "**Term:** Definition" OR "**Term**: Definition" (with or without bullet/number)
+            const bulletMatch = line.match(/^(?:[-*+]|\d+\.)?\s*\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.+)/);
+            if (bulletMatch) {
+                addConcept(bulletMatch[1], bulletMatch[2]);
+                continue;
+            }
+
+            // 2. Match 2-column Markdown Tables: "| **Term** | Definition |"
+            const tableMatch = line.match(/^\|\s*\*\*([^*|]+)\*\*\s*\|\s*([^|]+)\|\s*$/);
+            if (tableMatch && !tableMatch[2].includes('---')) {
+                addConcept(tableMatch[1], tableMatch[2]);
             }
         }
-        
+
         return concepts.length > 0 ? concepts : this.getDefaultConcepts();
     }
 
     getDefaultConcepts() {
         return [
-            {
-                id: 0,
-                term: "Project",
-                definition: "Temporary endeavor undertaken to create a unique product, service, or result"
-            },
-            {
-                id: 1,
-                term: "Project Manager",
-                definition: "Person assigned by the performing organization to lead the team responsible for delivering business value"
-            },
-            {
-                id: 2,
-                term: "Scope Creep",
-                definition: "When scope or features are added that were not planned for and not approved"
-            },
-            {
-                id: 3,
-                term: "Risk",
-                definition: "An uncertain event or condition that, if it occurs, has a positive or negative effect on project objectives"
-            },
-            {
-                id: 4,
-                term: "Stakeholder",
-                definition: "Anyone affected or who thinks they are affected by the project"
-            },
-            {
-                id: 5,
-                term: "Work Breakdown Structure",
-                definition: "Hierarchical decomposition of the total scope of work to be carried out by the project team"
-            },
-            {
-                id: 6,
-                term: "Critical Path",
-                definition: "The longest sequence of activities which determines the shortest time to complete the project"
-            },
-            {
-                id: 7,
-                term: "Earned Value",
-                definition: "The value of work actually completed at a given point in time"
-            }
+            { id: 0, term: "Project", definition: "Temporary endeavor undertaken to create a unique product, service, or result" },
+            { id: 1, term: "Project Manager", definition: "Person assigned by the performing organization to lead the team responsible for delivering business value" },
+            { id: 2, term: "Scope Creep", definition: "When scope or features are added that were not planned for and not approved" },
+            { id: 3, term: "Risk", definition: "An uncertain event or condition that, if it occurs, has a positive or negative effect on project objectives" },
+            { id: 4, term: "Stakeholder", definition: "Anyone affected or who thinks they are affected by the project" },
+            { id: 5, term: "Work Breakdown Structure", definition: "Hierarchical decomposition of the total scope of work to be carried out by the project team" },
+            { id: 6, term: "Critical Path", definition: "The longest sequence of activities which determines the shortest time to complete the project" },
+            { id: 7, term: "Earned Value", definition: "The value of work actually completed at a given point in time" }
         ];
     }
 
     setupEventListeners() {
-        // Navigation
         document.querySelectorAll('.nav-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => this.switchMode(e.target.dataset.mode));
+            btn.addEventListener('click', () => {
+                const mode = btn.dataset.mode;
+                if (mode === 'matcher') this.practiceMode = 'all';
+                this.switchMode(mode);
+            });
         });
 
-        // Matcher controls
         document.getElementById('skipBtn').addEventListener('click', () => this.skip());
         document.getElementById('showAnswerBtn').addEventListener('click', () => this.showAnswer());
         document.getElementById('nextBtn').addEventListener('click', () => this.nextConcept());
 
-        // Weak points
+        const matcherMarkBtn = document.getElementById('matcherMarkBtn');
+        if (matcherMarkBtn) {
+            matcherMarkBtn.addEventListener('click', () => {
+                const currentConcept = this.activeDeck[this.currentIndex];
+                if (currentConcept) {
+                    this.toggleWeakPoint(currentConcept.id);
+                    this.updateMatcherMarkButton(currentConcept.id);
+                }
+            });
+        }
+
         document.getElementById('clearWeakPointsBtn').addEventListener('click', () => this.clearAllWeakPoints());
         document.getElementById('practiceWeakPointsBtn').addEventListener('click', () => this.practiceWeakPoints());
-
-        // Search
         document.getElementById('searchInput').addEventListener('input', (e) => this.filterConcepts(e.target.value));
     }
 
     switchMode(mode) {
         this.currentMode = mode;
-        
-        // Update nav buttons
-        document.querySelectorAll('.nav-btn').forEach(btn => {
-            btn.classList.remove('active');
-        });
-        event.target.classList.add('active');
 
-        // Update sections
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.mode === mode);
+        });
+
         document.querySelectorAll('.mode-section').forEach(section => {
             section.classList.remove('active');
         });
@@ -161,7 +155,7 @@ class StudyApp {
         document.getElementById(modeMap[mode]).classList.add('active');
 
         if (mode === 'matcher') {
-            this.startMatcher();
+            this.startMatcher(this.practiceMode);
         } else if (mode === 'weak-points') {
             this.displayWeakPoints();
         } else if (mode === 'browse') {
@@ -169,60 +163,83 @@ class StudyApp {
         }
     }
 
-    startMatcher() {
-        const conceptsToUse = this.practiceMode === 'weak-points' 
+    shuffleArray(arr) {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+    }
+
+    startMatcher(practiceType = 'all') {
+        this.practiceMode = practiceType;
+        const pool = this.practiceMode === 'weak-points'
             ? this.concepts.filter(c => this.weakPoints.has(c.id))
             : this.concepts;
 
-        if (conceptsToUse.length === 0) {
-            alert('No concepts available for this mode');
-            return;
+        if (pool.length === 0) {
+            alert('No weak points marked yet! Switching to all concepts.');
+            this.practiceMode = 'all';
+            this.activeDeck = this.shuffleArray(this.concepts);
+        } else {
+            this.activeDeck = this.shuffleArray(pool);
+        }
+
+        const titleEl = document.getElementById('matcherTitle');
+        if (titleEl) {
+            titleEl.textContent = this.practiceMode === 'weak-points'
+                ? '⭐ Weak Points Review'
+                : 'Concept Matching Challenge';
         }
 
         this.currentIndex = 0;
-        this.answered = false;
-        this.selectedOption = null;
-        this.practiceMode = 'all';
-        this.displayConcept(conceptsToUse);
+        this.stats = { correct: 0, skipped: 0, total: 0 };
+        this.updateStats();
+        this.displayConcept();
     }
 
-    displayConcept(conceptsToUse) {
-        if (this.currentIndex >= conceptsToUse.length) {
-            this.showResults(conceptsToUse);
+    updateMatcherMarkButton(conceptId) {
+        const btn = document.getElementById('matcherMarkBtn');
+        if (!btn) return;
+        const isMarked = this.weakPoints.has(conceptId);
+        btn.classList.toggle('marked', isMarked);
+        btn.textContent = isMarked ? '⭐ Marked as Weak Point' : '☆ Mark Weak Point';
+    }
+
+    displayConcept() {
+        if (this.currentIndex >= this.activeDeck.length) {
+            this.showResults();
             return;
         }
 
-        const concept = conceptsToUse[this.currentIndex];
+        const concept = this.activeDeck[this.currentIndex];
         this.answered = false;
-        this.selectedOption = null;
 
-        // Display term
         document.getElementById('conceptTerm').textContent = concept.term;
+        this.updateMatcherMarkButton(concept.id);
 
-        // Generate shuffled options
-        const options = this.generateOptions(concept, conceptsToUse);
+        // Always pull distractors from the full concept list so even 1-2 weak points get 4 options
+        const options = this.generateOptions(concept, this.concepts);
         this.displayOptions(options, concept);
 
-        // Update progress
         document.getElementById('currentIndex').textContent = this.currentIndex + 1;
-        document.getElementById('totalCount').textContent = conceptsToUse.length;
-        const progress = ((this.currentIndex + 1) / conceptsToUse.length) * 100;
+        document.getElementById('totalCount').textContent = this.activeDeck.length;
+        const progress = ((this.currentIndex + 1) / this.activeDeck.length) * 100;
         document.getElementById('progressFill').style.width = progress + '%';
 
-        // Reset feedback
         const feedback = document.getElementById('matcherFeedback');
         feedback.classList.remove('show', 'correct', 'incorrect');
         feedback.textContent = '';
 
-        // Reset buttons
         document.getElementById('skipBtn').style.display = 'inline-block';
         document.getElementById('showAnswerBtn').style.display = 'inline-block';
         document.getElementById('nextBtn').style.display = 'none';
     }
 
-    generateOptions(concept, conceptsToUse) {
+    generateOptions(concept, fullPool) {
         const options = [concept.definition];
-        const otherConcepts = conceptsToUse.filter(c => c.id !== concept.id);
+        const otherConcepts = fullPool.filter(c => c.id !== concept.id);
 
         while (options.length < 4 && otherConcepts.length > 0) {
             const randomIndex = Math.floor(Math.random() * otherConcepts.length);
@@ -230,14 +247,14 @@ class StudyApp {
             otherConcepts.splice(randomIndex, 1);
         }
 
-        return options.sort(() => Math.random() - 0.5);
+        return this.shuffleArray(options);
     }
 
     displayOptions(options, concept) {
         const container = document.getElementById('matcherOptions');
         container.innerHTML = '';
 
-        options.forEach((option, index) => {
+        options.forEach(option => {
             const btn = document.createElement('button');
             btn.className = 'option-btn';
             btn.textContent = option;
@@ -250,23 +267,19 @@ class StudyApp {
         if (this.answered) return;
 
         this.answered = true;
-        this.selectedOption = option;
         const isCorrect = option === concept.definition;
 
-        // Update stats
         if (isCorrect) {
             this.stats.correct++;
         }
         this.stats.total++;
 
-        // Show feedback
         const feedback = document.getElementById('matcherFeedback');
         feedback.classList.add('show', isCorrect ? 'correct' : 'incorrect');
-        feedback.textContent = isCorrect 
-            ? '✓ Correct! Well done!' 
-            : `✗ Incorrect. The correct answer is: "${concept.definition}"`;
+        feedback.textContent = isCorrect
+            ? '✓ Correct! Well done!'
+            : `✗ Incorrect. Correct definition: "${concept.definition}"`;
 
-        // Highlight buttons
         document.querySelectorAll('.option-btn').forEach(b => {
             if (b.textContent === concept.definition) {
                 b.classList.add('correct');
@@ -276,7 +289,6 @@ class StudyApp {
             b.disabled = true;
         });
 
-        // Show next button
         document.getElementById('skipBtn').style.display = 'none';
         document.getElementById('showAnswerBtn').style.display = 'none';
         document.getElementById('nextBtn').style.display = 'inline-block';
@@ -285,14 +297,12 @@ class StudyApp {
     }
 
     showAnswer() {
-        const conceptsToUse = this.practiceMode === 'weak-points' 
-            ? this.concepts.filter(c => this.weakPoints.has(c.id))
-            : this.concepts;
-        const concept = conceptsToUse[this.currentIndex];
+        if (this.answered) return;
+        const concept = this.activeDeck[this.currentIndex];
 
         const feedback = document.getElementById('matcherFeedback');
         feedback.classList.add('show', 'correct');
-        feedback.textContent = `The correct answer is: "${concept.definition}"`;
+        feedback.textContent = `Answer: "${concept.definition}"`;
 
         document.querySelectorAll('.option-btn').forEach(btn => {
             if (btn.textContent === concept.definition) {
@@ -310,64 +320,64 @@ class StudyApp {
 
     skip() {
         this.stats.skipped++;
+        this.updateStats();
         this.nextConcept();
     }
 
     nextConcept() {
-        const conceptsToUse = this.practiceMode === 'weak-points' 
-            ? this.concepts.filter(c => this.weakPoints.has(c.id))
-            : this.concepts;
-        
         this.currentIndex++;
-        this.displayConcept(conceptsToUse);
+        this.displayConcept();
     }
 
-    showResults(conceptsToUse) {
-        const accuracy = this.stats.total > 0 
-            ? Math.round((this.stats.correct / this.stats.total) * 100) 
+    showResults() {
+        const accuracy = this.stats.total > 0
+            ? Math.round((this.stats.correct / this.stats.total) * 100)
             : 0;
 
-        const message = `
-            🎉 Session Complete!
-            
-            Correct: ${this.stats.correct}/${this.stats.total}
-            Accuracy: ${accuracy}%
-            Skipped: ${this.stats.skipped}
-            
-            Great job! Keep practicing to improve your score.
-        `;
-
-        alert(message);
-        this.stats = { correct: 0, skipped: 0, total: 0 };
-        this.startMatcher();
+        alert(
+            `🎉 Session Complete!\n\n` +
+            `Correct: ${this.stats.correct}/${this.stats.total}\n` +
+            `Accuracy: ${accuracy}%\n` +
+            `Skipped: ${this.stats.skipped}`
+        );
+        this.startMatcher(this.practiceMode);
     }
 
     updateStats() {
         document.getElementById('correctCount').textContent = this.stats.correct;
         document.getElementById('skippedCount').textContent = this.stats.skipped;
-        
-        const accuracy = this.stats.total > 0 
-            ? Math.round((this.stats.correct / this.stats.total) * 100) 
+
+        const accuracy = this.stats.total > 0
+            ? Math.round((this.stats.correct / this.stats.total) * 100)
             : 0;
         document.getElementById('accuracy').textContent = accuracy + '%';
     }
 
-    markWeakPoint(conceptId) {
+    toggleWeakPoint(conceptId) {
         if (this.weakPoints.has(conceptId)) {
             this.weakPoints.delete(conceptId);
         } else {
             this.weakPoints.add(conceptId);
         }
         this.saveWeakPoints();
-        this.displayBrowse();
+    }
+
+    markWeakPoint(conceptId) {
+        this.toggleWeakPoint(conceptId);
+        if (this.currentMode === 'browse') {
+            const query = document.getElementById('searchInput').value;
+            this.filterConcepts(query);
+        } else if (this.currentMode === 'weak-points') {
+            this.displayWeakPoints();
+        }
     }
 
     saveWeakPoints() {
-        localStorage.setItem('weakPoints', JSON.stringify(Array.from(this.weakPoints)));
+        localStorage.setItem('pmpWeakPoints', JSON.stringify(Array.from(this.weakPoints)));
     }
 
     loadWeakPoints() {
-        const saved = localStorage.getItem('weakPoints');
+        const saved = localStorage.getItem('pmpWeakPoints');
         if (saved) {
             this.weakPoints = new Set(JSON.parse(saved));
         }
@@ -378,7 +388,7 @@ class StudyApp {
         const weakPointConcepts = this.concepts.filter(c => this.weakPoints.has(c.id));
 
         if (weakPointConcepts.length === 0) {
-            container.innerHTML = '<p class="empty-state">No weak points marked yet. Start marking concepts in Browse All mode!</p>';
+            container.innerHTML = '<p class="empty-state">No weak points marked yet. Mark concepts during quizzes or in Browse All mode!</p>';
             document.getElementById('clearWeakPointsBtn').style.display = 'none';
             document.getElementById('practiceWeakPointsBtn').style.display = 'none';
             return;
@@ -414,26 +424,16 @@ class StudyApp {
     }
 
     displayBrowse() {
-        const container = document.getElementById('browseList');
-        container.innerHTML = this.concepts.map(concept => `
-            <div class="concept-item">
-                <div class="concept-item-header">
-                    <div class="concept-item-term">${concept.term}</div>
-                    <button class="concept-item-mark-btn ${this.weakPoints.has(concept.id) ? 'marked' : ''}" 
-                            onclick="app.markWeakPoint(${concept.id})">
-                        ${this.weakPoints.has(concept.id) ? '⭐ Marked' : '☆ Mark'}
-                    </button>
-                </div>
-                <div class="concept-item-definition">${concept.definition}</div>
-            </div>
-        `).join('');
+        const query = document.getElementById('searchInput').value || '';
+        this.filterConcepts(query);
     }
 
     filterConcepts(query) {
         const container = document.getElementById('browseList');
+        const q = query.toLowerCase();
         const filtered = this.concepts.filter(concept =>
-            concept.term.toLowerCase().includes(query.toLowerCase()) ||
-            concept.definition.toLowerCase().includes(query.toLowerCase())
+            concept.term.toLowerCase().includes(q) ||
+            concept.definition.toLowerCase().includes(q)
         );
 
         container.innerHTML = filtered.map(concept => `
@@ -451,7 +451,6 @@ class StudyApp {
     }
 }
 
-// Initialize app when DOM is ready
 let app;
 document.addEventListener('DOMContentLoaded', () => {
     app = new StudyApp();
