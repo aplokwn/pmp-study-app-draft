@@ -70,7 +70,10 @@ class StudyApp {
         this.topics = topics;
 
         if (title) {
-            document.getElementById('docTitle').textContent = `📚 ${title}`; } document.getElementById('docStats').textContent = `${concepts.length} concepts extracted from ${sourceLabel} across${topics.length} sections`;
+            document.getElementById('docTitle').textContent = `📚 ${title}`;
+        }
+        document.getElementById('docStats').textContent =
+            `${concepts.length} concepts extracted from ${sourceLabel} across ${topics.length} sections`;
 
         this.showLoadFallbackBanner(concepts.length === 0);
         this.populateTopicSelectors();
@@ -544,4 +547,355 @@ class StudyApp {
         if (this.concepts.length === 0) return;
 
         let pool = [];
-        if (this.practiceScope
+        if (this.practiceScope === 'weak-points') {
+            pool = this.concepts.filter(c => this.weakPoints.has(c.key));
+            if (pool.length === 0) {
+                this.practiceScope = 'all';
+            }
+        }
+
+        if (this.practiceScope === 'all') {
+            pool = this.selectedTopic === 'all'
+                ? this.concepts
+                : this.concepts.filter(c => c.topic === this.selectedTopic);
+        }
+
+        let shuffled = this.shuffle(pool);
+        if (this.deckSize !== 'all' && this.practiceScope !== 'weak-points') {
+            const limit = parseInt(this.deckSize, 10);
+            shuffled = shuffled.slice(0, limit);
+        }
+
+        this.activeDeck = shuffled;
+        this.currentIndex = 0;
+        this.stats = { correct: 0, skipped: 0, total: 0 };
+
+        // Update mode pill UI
+        const badge = document.getElementById('activePracticeBadge');
+        const exitBtn = document.getElementById('exitWeakPracticeBtn');
+        if (this.practiceScope === 'weak-points') {
+            badge.textContent = `⭐ Weak Points Review (${this.activeDeck.length})`;
+            badge.classList.add('weak-active');
+            exitBtn.style.display = 'inline';
+        } else {
+            badge.textContent = this.selectedTopic === 'all' ? 'All Topics' : this.selectedTopic;
+            badge.classList.remove('weak-active');
+            exitBtn.style.display = 'none';
+        }
+
+        this.updateStats();
+        this.displayConcept();
+    }
+
+    updateMatcherMarkBtn(conceptKey) {
+        const btn = document.getElementById('matcherMarkBtn');
+        const isMarked = this.weakPoints.has(conceptKey);
+        btn.classList.toggle('marked', isMarked);
+        btn.textContent = isMarked ? '⭐ Weak Point' : '☆ Mark Weak';
+    }
+
+    displayConcept() {
+        if (this.activeDeck.length === 0) return;
+
+        if (this.currentIndex >= this.activeDeck.length) {
+            this.showSessionResults();
+            return;
+        }
+
+        const concept = this.activeDeck[this.currentIndex];
+        this.answered = false;
+
+        const isTermToDef = this.quizDirection === 'term-to-def';
+        const promptEl = document.getElementById('conceptPrompt');
+        promptEl.textContent = isTermToDef ? concept.term : concept.definition;
+        promptEl.classList.toggle('prompt-definition', !isTermToDef);
+
+        document.getElementById('conceptTopicTag').textContent = concept.topic;
+        this.updateMatcherMarkBtn(concept.key);
+
+        const options = this.generateSmartOptions(concept, isTermToDef);
+        this.renderOptions(options, concept, isTermToDef);
+
+        document.getElementById('currentIndex').textContent = this.currentIndex + 1;
+        document.getElementById('totalCount').textContent = this.activeDeck.length;
+        const pct = ((this.currentIndex + 1) / this.activeDeck.length) * 100;
+        document.getElementById('progressFill').style.width = `${pct}%`;
+
+        const feedback = document.getElementById('matcherFeedback');
+        feedback.className = 'matcher-feedback';
+        feedback.textContent = '';
+
+        document.getElementById('skipBtn').style.display = 'inline-block';
+        document.getElementById('showAnswerBtn').style.display = 'inline-block';
+        document.getElementById('nextBtn').style.display = 'none';
+    }
+
+    // Prioritizes distractors from the SAME section so definitions are genuinely tested
+    generateSmartOptions(targetConcept, isTermToDef) {
+        const getVal = (c) => isTermToDef ? c.definition : c.term;
+        const correctVal = getVal(targetConcept);
+
+        const sameTopicPool = this.shuffle(
+            this.concepts.filter(c => c.key !== targetConcept.key && c.topic === targetConcept.topic)
+        );
+        const otherPool = this.shuffle(
+            this.concepts.filter(c => c.key !== targetConcept.key && c.topic !== targetConcept.topic)
+        );
+
+        const combinedCandidates = [...sameTopicPool, ...otherPool];
+        const chosen = [correctVal];
+        const usedLower = new Set([correctVal.toLowerCase()]);
+
+        for (const cand of combinedCandidates) {
+            if (chosen.length >= 4) break;
+            const val = getVal(cand);
+            if (!usedLower.has(val.toLowerCase())) {
+                usedLower.add(val.toLowerCase());
+                chosen.push(val);
+            }
+        }
+
+        return this.shuffle(chosen);
+    }
+
+    renderOptions(options, concept, isTermToDef) {
+        const container = document.getElementById('matcherOptions');
+        container.innerHTML = '';
+        const correctAnswer = isTermToDef ? concept.definition : concept.term;
+
+        options.forEach(optionText => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.textContent = optionText;
+            btn.addEventListener('click', () => this.selectOption(optionText, correctAnswer, concept, btn));
+            container.appendChild(btn);
+        });
+    }
+
+    selectOption(selectedText, correctAnswer, concept, clickedBtn) {
+        if (this.answered) return;
+        this.answered = true;
+
+        const isCorrect = selectedText === correctAnswer;
+        if (isCorrect) this.stats.correct++;
+        this.stats.total++;
+
+        const feedback = document.getElementById('matcherFeedback');
+        feedback.classList.add('show', isCorrect ? 'correct' : 'incorrect');
+
+        if (isCorrect) {
+            feedback.textContent = '✓ Correct!';
+        } else {
+            feedback.textContent = `✗ Not quite. Correct answer: "${correctAnswer}" — Tip: Click "☆ Mark Weak" above to save this for review.`;
+        }
+
+        document.querySelectorAll('.option-btn').forEach(btn => {
+            if (btn.textContent === correctAnswer) {
+                btn.classList.add('correct');
+            } else if (btn === clickedBtn && !isCorrect) {
+                btn.classList.add('incorrect');
+            }
+            btn.disabled = true;
+        });
+
+        document.getElementById('skipBtn').style.display = 'none';
+        document.getElementById('showAnswerBtn').style.display = 'none';
+        document.getElementById('nextBtn').style.display = 'inline-block';
+
+        this.updateStats();
+    }
+
+    showAnswer() {
+        if (this.answered || !this.activeDeck[this.currentIndex]) return;
+        this.answered = true;
+
+        const concept = this.activeDeck[this.currentIndex];
+        const correctAnswer = this.quizDirection === 'term-to-def' ? concept.definition : concept.term;
+
+        const feedback = document.getElementById('matcherFeedback');
+        feedback.classList.add('show', 'correct');
+        feedback.textContent = `Answer: "${correctAnswer}"`;
+
+        document.querySelectorAll('.option-btn').forEach(btn => {
+            if (btn.textContent === correctAnswer) btn.classList.add('correct');
+            btn.disabled = true;
+        });
+
+        document.getElementById('skipBtn').style.display = 'none';
+        document.getElementById('showAnswerBtn').style.display = 'none';
+        document.getElementById('nextBtn').style.display = 'inline-block';
+    }
+
+    skip() {
+        this.stats.skipped++;
+        this.updateStats();
+        this.nextConcept();
+    }
+
+    nextConcept() {
+        this.currentIndex++;
+        this.displayConcept();
+    }
+
+    showSessionResults() {
+        const accuracy = this.stats.total > 0
+            ? Math.round((this.stats.correct / this.stats.total) * 100)
+            : 0;
+
+        alert(
+            `🎉 Deck Complete!\n\n` +
+            `Correct: ${this.stats.correct} / ${this.stats.total}\n` +
+            `Accuracy: ${accuracy}%\n` +
+            `Skipped: ${this.stats.skipped}\n\n` +
+            `Starting a newly shuffled round!`
+        );
+        this.buildDeckAndStart();
+    }
+
+    updateStats() {
+        document.getElementById('correctCount').textContent = this.stats.correct;
+        document.getElementById('skippedCount').textContent = this.stats.skipped;
+        const accuracy = this.stats.total > 0
+            ? Math.round((this.stats.correct / this.stats.total) * 100)
+            : 0;
+        document.getElementById('accuracy').textContent = `${accuracy}%`;
+    }
+
+    updateBadges() {
+        const validWeakCount = this.concepts.filter(c => this.weakPoints.has(c.key)).length;
+        document.getElementById('weakCountBadge').textContent = validWeakCount;
+        document.getElementById('totalConceptBadge').textContent = this.concepts.length;
+    }
+
+    toggleWeakPoint(conceptKey) {
+        if (this.weakPoints.has(conceptKey)) {
+            this.weakPoints.delete(conceptKey);
+        } else {
+            this.weakPoints.add(conceptKey);
+        }
+        this.saveWeakPoints();
+        this.updateBadges();
+
+        const activeConcept = this.activeDeck[this.currentIndex];
+        if (activeConcept && activeConcept.key === conceptKey) {
+            this.updateMatcherMarkBtn(conceptKey);
+        }
+        if (this.currentMode === 'browse') this.displayBrowse();
+        if (this.currentMode === 'weak-points') this.displayWeakPoints();
+    }
+
+    saveWeakPoints() {
+        localStorage.setItem('pmpWeakPointKeys', JSON.stringify(Array.from(this.weakPoints)));
+    }
+
+    loadWeakPoints() {
+        const saved = localStorage.getItem('pmpWeakPointKeys');
+        if (saved) {
+            try {
+                this.weakPoints = new Set(JSON.parse(saved));
+            } catch (_) {
+                this.weakPoints = new Set();
+            }
+        }
+    }
+
+    displayWeakPoints() {
+        const container = document.getElementById('weakPointsList');
+        const weakConcepts = this.concepts.filter(c => this.weakPoints.has(c.key));
+
+        if (weakConcepts.length === 0) {
+            container.innerHTML =
+                '<p class="empty-state">No weak points marked yet. Star tricky concepts during Concept Matcher or in Browse All!</p>';
+            document.getElementById('clearWeakPointsBtn').style.display = 'none';
+            document.getElementById('practiceWeakPointsBtn').style.display = 'none';
+            return;
+        }
+
+        document.getElementById('clearWeakPointsBtn').style.display = 'inline-block';
+        document.getElementById('practiceWeakPointsBtn').style.display = 'inline-block';
+
+        container.innerHTML = weakConcepts.map(c => `
+            <div class="concept-item weak-border">
+                <div class="concept-item-header">
+                    <div>
+                        <span class="mini-topic">${this.escapeHtml(c.topic)}</span>
+                        <div class="concept-item-term">${this.escapeHtml(c.term)}</div>
+                    </div>
+                    <button class="weak-point-remove" data-key="${this.escapeHtml(c.key)}">Remove</button>
+                </div>
+                <div class="concept-item-definition">${this.escapeHtml(c.definition)}</div>
+            </div>
+        `).join('');
+
+        container.querySelectorAll('.weak-point-remove').forEach(btn => {
+            btn.addEventListener('click', () => this.toggleWeakPoint(btn.dataset.key));
+        });
+    }
+
+    clearAllWeakPoints() {
+        if (confirm('Clear all marked weak points?')) {
+            this.weakPoints.clear();
+            this.saveWeakPoints();
+            this.updateBadges();
+            this.displayWeakPoints();
+        }
+    }
+
+    practiceWeakPoints() {
+        const weakConcepts = this.concepts.filter(c => this.weakPoints.has(c.key));
+        if (weakConcepts.length === 0) return;
+        this.practiceScope = 'weak-points';
+        this.switchMode('matcher');
+        this.buildDeckAndStart();
+    }
+
+    displayBrowse() {
+        const container = document.getElementById('browseList');
+        const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+        const topicFilter = document.getElementById('browseTopicSelect').value || 'all';
+
+        const filtered = this.concepts.filter(c => {
+            const matchesTopic = topicFilter === 'all' || c.topic === topicFilter;
+            const matchesQuery = !query ||
+                c.term.toLowerCase().includes(query) ||
+                c.definition.toLowerCase().includes(query) ||
+                c.topic.toLowerCase().includes(query);
+            return matchesTopic && matchesQuery;
+        });
+
+        document.getElementById('browseResultsCount').textContent =
+            `Showing ${filtered.length} of ${this.concepts.length} concepts`;
+
+        if (filtered.length === 0) {
+            container.innerHTML = '<p class="empty-state">No matching concepts found.</p>';
+            return;
+        }
+
+        container.innerHTML = filtered.map(c => {
+            const isMarked = this.weakPoints.has(c.key);
+            return `
+                <div class="concept-item">
+                    <div class="concept-item-header">
+                        <div>
+                            <span class="mini-topic">${this.escapeHtml(c.topic)}</span>
+                            <div class="concept-item-term">${this.escapeHtml(c.term)}</div>
+                        </div>
+                        <button class="concept-item-mark-btn ${isMarked ? 'marked' : ''}" data-key="${this.escapeHtml(c.key)}">
+                            ${isMarked ? '⭐ Marked' : '☆ Mark'}
+                        </button>
+                    </div>
+                    <div class="concept-item-definition">${this.escapeHtml(c.definition)}</div>
+                </div>
+            `;
+        }).join('');
+
+        container.querySelectorAll('.concept-item-mark-btn').forEach(btn => {
+            btn.addEventListener('click', () => this.toggleWeakPoint(btn.dataset.key));
+        });
+    }
+}
+
+let app;
+document.addEventListener('DOMContentLoaded', () => {
+    app = new StudyApp();
+});
