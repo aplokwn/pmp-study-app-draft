@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PMP Study App - Concept Matcher</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>📚 PMP Study App</h1>
+            <p class="subtitle">Master Concepts with Concept Matching</p>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="nav-tabs">
+            <button class="nav-btn active" data-mode="matcher">Concept Matcher</button>
+            <button class="nav-btn" data-mode="weak-points">Weak Points</button>
+            <button class="nav-btn" data-mode="browse">Browse All</button>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Concept Matcher Mode -->
+            <section id="matcher-mode" class="mode-section active">
+                <div class="matcher-container">
+                    <div class="matcher-header">
+                        <h2>Concept Matching Challenge</h2>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill"></div>
+                        </div>
+                        <p class="progress-text"><span id="currentIndex">0</span> / <span id="totalCount">0</span></p>
+                    </div>
+
+                    <div class="matcher-content">
+                        <div class="concept-card">
+                            <div class="concept-term" id="conceptTerm">
+                                Loading...
+                            </div>
+                        </div>
+
+                        <div class="matcher-options" id="matcherOptions">
+                            <!-- Options will be generated here -->
+                        </div>
+
+                        <div class="matcher-feedback" id="matcherFeedback"></div>
+                    </div>
+
+                    <div class="matcher-controls">
+                        <button id="skipBtn" class="btn btn-secondary">Skip</button>
+                        <button id="showAnswerBtn" class="btn btn-secondary">Show Answer</button>
+                        <button id="nextBtn" class="btn btn-primary" style="display:none;">Next</button>
+                    </div>
+
+                    <div class="matcher-stats">
+                        <div class="stat">
+                            <span class="stat-label">Correct:</span>
+                            <span class="stat-value" id="correctCount">0</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Skipped:</span>
+                            <span class="stat-value" id="skippedCount">0</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Accuracy:</span>
+                            <span class="stat-value" id="accuracy">0%</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Weak Points Mode -->
+            <section id="weak-points-mode" class="mode-section">
+                <div class="weak-points-container">
+                    <h2>Your Weak Points</h2>
+                    <p class="info-text">Mark concepts you find difficult to review them later.</p>
+                    
+                    <div class="weak-points-list" id="weakPointsList">
+                        <p class="empty-state">No weak points marked yet. Start marking concepts in Browse All mode!</p>
+                    </div>
+
+                    <div class="weak-points-actions">
+                        <button id="clearWeakPointsBtn" class="btn btn-secondary" style="display:none;">Clear All</button>
+                        <button id="practiceWeakPointsBtn" class="btn btn-primary" style="display:none;">Practice Weak Points</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Browse Mode -->
+            <section id="browse-mode" class="mode-section">
+                <div class="browse-container">
+                    <div class="browse-header">
+                        <h2>Browse All Concepts</h2>
+                        <input type="text" id="searchInput" class="search-input" placeholder="Search concepts...">
+                    </div>
+
+                    <div class="browse-list" id="browseList">
+                        <!-- Concepts will be generated here -->
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>PMP Study App | <a href="https://github.com" target="_blank">GitHub</a> | Study Smart, Pass Hard! 💪</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
