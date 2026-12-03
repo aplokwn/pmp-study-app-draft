@@ -28,19 +28,18 @@
             <section id="matcher-mode" class="mode-section active">
                 <div class="matcher-container">
                     <div class="matcher-header">
-                        <h2>Concept Matching Challenge</h2>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="progressFill"></div>
-                        </div>
-                        <p class="progress-text"><span id="currentIndex">0</span> / <span id="totalCount">0</span></p>
-                    </div>
+    <h2 id="matcherTitle">Concept Matching Challenge</h2>
+    <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <p class="progress-text"><span id="currentIndex">0</span> / <span id="totalCount">0</span></p>
+</div>
 
-                    <div class="matcher-content">
-                        <div class="concept-card">
-                            <div class="concept-term" id="conceptTerm">
-                                Loading...
-                            </div>
-                        </div>
+<div class="matcher-content">
+    <div class="concept-card" style="position: relative; flex-direction: column; gap: 15px;">
+        <div class="concept-term" id="conceptTerm">Loading...</div>
+        <button id="matcherMarkBtn" class="concept-item-mark-btn" type="button">☆ Mark Weak Point</button>
+    </div>
 
                         <div class="matcher-options" id="matcherOptions">
                             <!-- Options will be generated here -->
