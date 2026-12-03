@@ -3,68 +3,114 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PMP Study App - Concept Matcher</title>
+    <title>PMP Study App - Markdown Concept Matcher</title>
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
     <div class="container">
         <!-- Header -->
         <header class="header">
-            <h1>📚 PMP Study App</h1>
-            <p class="subtitle">Master Concepts with Concept Matching</p>
+            <div class="header-top">
+                <div>
+                    <h1 id="docTitle">📚 PMP Study App</h1>
+                    <p class="subtitle" id="docStats">Loading concepts from data/note.md...</p>
+                </div>
+                <label class="file-upload-btn" title="Load a local .md file anytime">
+                    📂 Load .md
+                    <input type="file" id="mdFileInput" accept=".md,.markdown,.txt" hidden>
+                </label>
+            </div>
         </header>
 
         <!-- Navigation -->
         <nav class="nav-tabs">
             <button class="nav-btn active" data-mode="matcher">Concept Matcher</button>
-            <button class="nav-btn" data-mode="weak-points">Weak Points</button>
-            <button class="nav-btn" data-mode="browse">Browse All</button>
+            <button class="nav-btn" data-mode="weak-points">Weak Points (<span id="weakCountBadge">0</span>)</button>
+            <button class="nav-btn" data-mode="browse">Browse All (<span id="totalConceptBadge">0</span>)</button>
         </nav>
 
         <!-- Main Content -->
         <main class="main-content">
+            <!-- Fallback Banner if opened via file:// without a local server -->
+            <div id="loadErrorBanner" class="error-banner" style="display: none;">
+                <h3>📄 Select your <code>note.md</code> file to begin</h3>
+                <p>Your browser blocked automatic local file loading (<code>file://</code> security). On <strong>GitHub Pages</strong>, <code>data/note.md</code> loads automatically. To study locally right now, select <code>data/note.md</code> below:</p>
+                <label class="btn btn-primary inline-upload-btn">
+                    Choose data/note.md
+                    <input type="file" id="bannerFileInput" accept=".md,.markdown,.txt" hidden>
+                </label>
+            </div>
+
             <!-- Concept Matcher Mode -->
             <section id="matcher-mode" class="mode-section active">
                 <div class="matcher-container">
+                    <!-- Dynamic Quiz Filters -->
+                    <div class="quiz-toolbar">
+                        <div class="toolbar-group">
+                            <label for="matcherTopicSelect">Topic</label>
+                            <select id="matcherTopicSelect" class="control-select">
+                                <option value="all">All Topics</option>
+                            </select>
+                        </div>
+                        <div class="toolbar-group">
+                            <label for="quizDirectionSelect">Direction</label>
+                            <select id="quizDirectionSelect" class="control-select">
+                                <option value="term-to-def">Term → Definition</option>
+                                <option value="def-to-term">Definition → Term</option>
+                            </select>
+                        </div>
+                        <div class="toolbar-group">
+                            <label for="deckSizeSelect">Deck Size</label>
+                            <select id="deckSizeSelect" class="control-select">
+                                <option value="15">15 Cards</option>
+                                <option value="30">30 Cards</option>
+                                <option value="50">50 Cards</option>
+                                <option value="all">All Cards</option>
+                            </select>
+                        </div>
+                    </div>
+
                     <div class="matcher-header">
-    <h2 id="matcherTitle">Concept Matching Challenge</h2>
-    <div class="progress-bar">
-        <div class="progress-fill" id="progressFill"></div>
-    </div>
-    <p class="progress-text"><span id="currentIndex">0</span> / <span id="totalCount">0</span></p>
-</div>
+                        <div class="mode-pill-row">
+                            <span class="mode-pill" id="activePracticeBadge">All Concepts</span>
+                            <button id="exitWeakPracticeBtn" class="link-btn" style="display: none;">Switch to All Concepts</button>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill"></div>
+                        </div>
+                        <p class="progress-text">Card <span id="currentIndex">0</span> of <span id="totalCount">0</span></p>
+                    </div>
 
-<div class="matcher-content">
-    <div class="concept-card" style="position: relative; flex-direction: column; gap: 15px;">
-        <div class="concept-term" id="conceptTerm">Loading...</div>
-        <button id="matcherMarkBtn" class="concept-item-mark-btn" type="button">☆ Mark Weak Point</button>
-    </div>
-
-                        <div class="matcher-options" id="matcherOptions">
-                            <!-- Options will be generated here -->
+                    <div class="matcher-content" id="matcherCardArea">
+                        <div class="concept-card">
+                            <div class="card-meta">
+                                <span class="topic-tag" id="conceptTopicTag">Topic</span>
+                                <button id="matcherMarkBtn" class="mark-pill-btn" type="button">☆ Mark Weak</button>
+                            </div>
+                            <div class="concept-term" id="conceptPrompt">Loading note.md...</div>
                         </div>
 
+                        <div class="matcher-options" id="matcherOptions"></div>
                         <div class="matcher-feedback" id="matcherFeedback"></div>
                     </div>
 
                     <div class="matcher-controls">
                         <button id="skipBtn" class="btn btn-secondary">Skip</button>
                         <button id="showAnswerBtn" class="btn btn-secondary">Show Answer</button>
-                        <button id="nextBtn" class="btn btn-primary" style="display:none;">Next</button>
+                        <button id="nextBtn" class="btn btn-primary" style="display:none;">Next Concept →</button>
                     </div>
 
                     <div class="matcher-stats">
                         <div class="stat">
-                            <span class="stat-label">Correct:</span>
+                            <span class="stat-label">Correct</span>
                             <span class="stat-value" id="correctCount">0</span>
                         </div>
                         <div class="stat">
-                            <span class="stat-label">Skipped:</span>
+                            <span class="stat-label">Skipped</span>
                             <span class="stat-value" id="skippedCount">0</span>
                         </div>
                         <div class="stat">
-                            <span class="stat-label">Accuracy:</span>
+                            <span class="stat-label">Accuracy</span>
                             <span class="stat-value" id="accuracy">0%</span>
                         </div>
                     </div>
@@ -74,17 +120,18 @@
             <!-- Weak Points Mode -->
             <section id="weak-points-mode" class="mode-section">
                 <div class="weak-points-container">
-                    <h2>Your Weak Points</h2>
-                    <p class="info-text">Mark concepts you find difficult to review them later.</p>
-                    
-                    <div class="weak-points-list" id="weakPointsList">
-                        <p class="empty-state">No weak points marked yet. Start marking concepts in Browse All mode!</p>
+                    <div class="section-header-row">
+                        <div>
+                            <h2>Your Weak Points</h2>
+                            <p class="info-text">Concepts you star or miss can be reviewed right here.</p>
+                        </div>
+                        <div class="weak-points-actions">
+                            <button id="practiceWeakPointsBtn" class="btn btn-primary" style="display:none;">Practice Weak Points</button>
+                            <button id="clearWeakPointsBtn" class="btn btn-secondary" style="display:none;">Clear All</button>
+                        </div>
                     </div>
 
-                    <div class="weak-points-actions">
-                        <button id="clearWeakPointsBtn" class="btn btn-secondary" style="display:none;">Clear All</button>
-                        <button id="practiceWeakPointsBtn" class="btn btn-primary" style="display:none;">Practice Weak Points</button>
-                    </div>
+                    <div class="weak-points-list" id="weakPointsList"></div>
                 </div>
             </section>
 
@@ -92,20 +139,24 @@
             <section id="browse-mode" class="mode-section">
                 <div class="browse-container">
                     <div class="browse-header">
-                        <h2>Browse All Concepts</h2>
-                        <input type="text" id="searchInput" class="search-input" placeholder="Search concepts...">
+                        <h2>Browse Notes Concepts</h2>
+                        <div class="browse-filters">
+                            <input type="text" id="searchInput" class="search-input" placeholder="Search term, definition, or keyword...">
+                            <select id="browseTopicSelect" class="control-select">
+                                <option value="all">All Topics</option>
+                            </select>
+                        </div>
+                        <p class="results-count" id="browseResultsCount"></p>
                     </div>
 
-                    <div class="browse-list" id="browseList">
-                        <!-- Concepts will be generated here -->
-                    </div>
+                    <div class="browse-list" id="browseList"></div>
                 </div>
             </section>
         </main>
 
         <!-- Footer -->
         <footer class="footer">
-            <p>PMP Study App | <a href="https://github.com" target="_blank">GitHub</a> | Study Smart, Pass Hard! 💪</p>
+            <p>Powered dynamically by <code>data/note.md</code> | Study Smart, Pass Hard! 💪</p>
         </footer>
     </div>
 
